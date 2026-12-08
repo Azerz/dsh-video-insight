@@ -27,5 +27,7 @@ jobs:
           node test/bilibili.test.mjs
           node test/installer.test.mjs
           node test/storage.test.mjs
+          node test/media.test.mjs
+          node test/transcript-import.test.mjs
       - name: Package dry-run
         run: npm pack --dry-run

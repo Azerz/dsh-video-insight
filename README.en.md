@@ -5,7 +5,7 @@ English | [中文](./README.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-plugin-4d6bfe.svg)](https://github.com/deepseek-ai)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg)](#known-limitations)
-[![Version](https://img.shields.io/badge/dsh--video--insight-v0.12.4-blue.svg)](package.json)
+[![Version](https://img.shields.io/badge/dsh--video--insight-v0.12.5-blue.svg)](package.json)
 
 ![dsh-video-insight](icon.svg)
 
@@ -62,6 +62,8 @@ Errors are always readable Chinese text, never raw stack traces.
 4. The API is concurrency-sensitive (`-352` after a few parallel calls), so the plugin serializes Bilibili requests globally and falls back to `buvid3/buvid4` fingerprints.
 
 **How to fill the cookie**: log in to bilibili.com → DevTools → Application → Cookies → copy `SESSDATA` and paste it in Settings. The plugin builds `SESSDATA=...` and fills in `buvid3` itself.
+
+**YouTube sign-in cookie (optional)**: YouTube sometimes asks for sign-in ("Sign in to confirm you're not a bot"); without cookies you only get a `needs-cookies` error. Paste the youtube.com cookie string in Settings → YouTube sign-in (the plugin converts it to yt-dlp's Netscape format) or set an absolute path to an exported `cookies.txt`. Both resolving and yt-dlp downloads use it.
 
 ## No subtitles? Local speech transcription
 
@@ -211,7 +213,7 @@ Three ways to get ready — pick one:
 | POST | `/dsh-video/api/translate/clear` | `{docId, lang}` drop one language's translation |
 | GET | `/dsh-video/api/mindmap?docId=&force=1` | Transcript → `{ok,value:{docId,mindmap:{title,children[]},source:'llm'\|'cache',generatedAt,cached}}`; `no-transcript` without text; result is written to the analysis cache |
 | GET | `/dsh-video/api/player?platform=&id=&page=&start=` | Player shell HTML so YouTube plays under the desktop custom protocol |
-| POST | `/dsh-video/api/credentials` | `{bilibiliCookie}`; empty string clears |
+| POST | `/dsh-video/api/credentials` | `{bilibiliCookie}` / `{youtubeCookie, youtubeCookiesFile}`; empty string clears |
 | POST | `/dsh-video/api/credentials/clear` | Clear credentials |
 | GET | `/dsh-video/api/analysis?docId=` | Analysis cache for one video |
 | POST | `/dsh-video/api/analysis/clear` | `{docId}` clear all analysis (summary/chapters/mind map/chat) |
@@ -270,6 +272,10 @@ In `cordis.patch.yml`:
 ```
 
 The cookie and local-transcription settings saved from the panel go to `~/.dsh/video-credentials.json` and **take precedence** over the row config; changes apply immediately.
+
+## Import a transcript manually
+
+Some YouTube videos have no captions and no downloadable audio (anti-bot restrictions), and yt-dlp cannot fetch them either. Open the Transcript tab and paste the text from YouTube's “… More → Show transcript” into the box, then click Import: timestamps are optional, and the imported text is used for summaries, chapters, mind maps and Q&A.
 
 ## Languages
 

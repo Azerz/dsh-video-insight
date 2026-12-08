@@ -66,7 +66,7 @@ function mockFetch(routes) {
 }
 
 const settings = { cookie: 'SESSDATA=demo; bili_jct=demo; buvid3=demo', timeoutMs: 5000 };
-const { resolveBilibili } = await import('../lib/bilibili.js');
+const { resolveBilibili, normalizeCookie } = await import('../lib/bilibili.js');
 
 // 1) wbi 接口返回 code 0 但字幕列表为空 —— 正是 issue #1 的现场
 let calls = mockFetch([
@@ -104,4 +104,11 @@ doc = await resolveBilibili(settings, 'BV11vsD6mE7X');
 assert.equal(doc.transcript.available, false);
 assert.ok(doc.warnings.some((line) => line.includes('字幕接口异常')), `警告应包含接口异常：${doc.warnings.join(' | ')}`);
 
-console.log('bilibili.test.mjs: pass 3/3');
+// 4) 只粘贴 SESSDATA 的值（issue #2 的现场）也要能用
+assert.equal(normalizeCookie('abc123%2Cdef'), 'SESSDATA=abc123%2Cdef', '裸值应补上 SESSDATA=');
+assert.equal(normalizeCookie('SESSDATA=abc123'), 'SESSDATA=abc123', '带名字的值不应重复前缀');
+assert.equal(normalizeCookie('buvid3=x; SESSDATA=abc'), 'buvid3=x; SESSDATA=abc', '整段 Cookie 原样保留');
+assert.equal(normalizeCookie('  "abc123"  '), 'SESSDATA=abc123', '去掉首尾引号');
+assert.equal(normalizeCookie(''), '', '空输入返回空串');
+
+console.log('bilibili.test.mjs: pass 8/8');

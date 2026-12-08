@@ -8,6 +8,16 @@
 - 字幕接口异常时不再笼统提示「没有字幕」，而是明确提示「字幕接口异常（…）可能是 Cookie 过期或被风控」；字幕列表有条目但拿不到下载地址时也会提示。
 - 新增 `test/bilibili.test.mjs` 回归测试（mock fetch：wbi 空列表 / wbi 报错 / 全部失败三种场景），CI 一并执行。
 
+## v0.12.5（2026-11-27）
+
+- **YouTube 登录 Cookie（可选）**：YouTube 对部分视频/IP 会做反机器人检查（「请登录，以便我们确认你不是聊天机器人」），此前只提示「视频不存在」。现在「设置 → YouTube 登录」可粘贴 Cookie 字符串或填 `cookies.txt` 路径，解析与 yt-dlp 下载都会带上；错误码从 `not-found` 改为 `needs-cookies` 并给出明确指引。
+- **cookies.txt 直接解析**：设置里填 `cookies.txt` 路径即可，插件自己解析 Netscape 格式并用于 watch 页、播放器请求与 yt-dlp 下载（此前只认 Cookie 字符串）。
+- **手动导入字幕稿**：遇到「字幕与音轨都被限制、连 yt-dlp 都拿不到」的视频，可在「原文」页直接粘贴 YouTube「显示转录稿」里复制的文本（带不带时间戳都行），导入后按普通字幕参与总结、章节、导图与追问。
+- **B 站 Cookie 只粘贴值也能用**（issue #2）：以前只填 SESSDATA 的「值」会被当成 `值=` 发给 B 站（无效），现在会自动补成 `SESSDATA=值`；带名字、整段 Cookie、带首尾引号都能识别。
+- **安装失败可诊断**（issue #2）：新增 `GET /install/diagnostics`（平台/架构/Node 版本/GitHub 可达性/组件状态/最近 40 条失败日志 `~/.dsh/video-tools/install.log`），面板安装失败时显示「复制诊断信息」按钮，方便贴到 issue。
+- **更明确的下载失败提示**：yt-dlp 报「Requested format is not available」（视频只返回 storyboard）、「Sign in to confirm you’re not a bot」或「video unavailable」时，分别转成 `youtube-no-formats` / `needs-cookies` / `video-unavailable` 三个错误码，并给出下一步（配 Cookie 或手动导入字幕），不再只甩一行 yt-dlp 原文。
+- 新增 `test/media.test.mjs`（Cookie 转换 + yt-dlp 报错归类，共 16 项）、`test/transcript-import.test.mjs`（字幕稿解析 14 项）；客户端新增 YouTube 登录设置区块、导入字幕 UI 与对应测试（478 项全过）。
+
 ## v0.12.4（2026-11-22）
 
 - **whisper 后端可选（Windows）**：一键安装 whisper.cpp 时不再固定下 CPU 版，可在「设置 → 本机组件 → whisper 后端」选择 自动 / CPU / NVIDIA CUDA 12.4 / CUDA 11.8（Windows arm64 另有 CUDA 13.5、OpenCL）。

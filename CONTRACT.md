@@ -260,6 +260,16 @@ data: {"type":"error","code":"model-download-failed","message":"…"}
 
 错误码：`bad-model`、`model-download-failed`、`aborted`。
 
+`POST /transcript/import`（手动导入字幕稿，JSON）：
+
+```json
+{ "docId": "youtube:xxx", "text": "0:05 大家好…\n0:12 第一个…", "lang": "zh" }
+```
+
+- 用于「字幕与音轨都被限制」的视频：把 YouTube「… 更多 → 显示转录稿」复制的文本贴进来，带时间戳（`mm:ss` / `h:mm:ss`，可与文字同行或独占一行）或不带都可以；不带时间戳时按行切段、每段 5 秒。
+- 成功返回 `{ ok: true, value: { docId, transcript } }`，`transcript.source = "imported"`、`engine = "manual"`、`engineLabel = "手动导入字幕"`，同时写本地转写缓存（`~/.dsh/video-transcripts/`）并记历史。
+- 文本为空或去空白后不足 8 字 → `{ ok: false, code: "empty-text" }`；doc 无法解析 → `not-found`。
+
 `POST /transcribe`（SSE）：
 
 ```json
@@ -340,6 +350,8 @@ data: {"type":"error","code":"asr-needs-ytdlp","message":"…"}
 1. **提示词换语言**：总结、追问、章节、思维导图、画面描述都按 `lang` 选系统提示与示例（`zh` / `en` 有完整模板；其它语言用英文模板 + 「Respond entirely in <语言>」指令，模型会按目标语言输出）。
 2. **返回 `lang`**：`POST /analyze` 的 `done` 帧、`GET /mindmap`、`POST /outline/visuals`、`POST /storyboard` 都会带上本次实际使用的 `lang`，面板据此匹配小节标题 / 徽标。
 3. **缓存按语言隔离**：分析缓存（`~/.dsh/video-analyses/*.json`）里的 `summary` / `chapters` / `mindmap` 各带 `lang`；`GET /resolve` 只挂载与请求 `lang` 一致的部分（不一致就先不返回，面板会按当前语言重新生成），避免中英混杂。导图磁盘缓存、大纲画面描述缓存、分镜缓存同理（`force=1` 可强制重算）。
+
+安装/排查相关接口补充：`GET /install/diagnostics` 返回 `{ platform, arch, node, release, github: { api, download }, plan, log }`，其中 `log` 是 `~/.dsh/video-tools/install.log` 里最近 40 条安装失败记录（`{at, component, platform, arch, node, code, message}`）；面板安装失败时会显示「复制诊断信息」按钮，把这段 JSON 复制给用户贴到 issue。
 
 接口清单：`GET /resolve?url=&lang=`、`POST /analyze`（body `lang`）、`POST /chapters`（`lang`）、`GET /mindmap?docId=&lang=`、`GET /outline?docId=&lang=`、`POST /outline/visuals`（`lang`）、`POST /storyboard`（`lang`）、`POST /transcribe`（`lang`，影响画面描述语言）、`GET /jobs` / `POST /jobs/all`（`lang` 记进任务快照）。
 

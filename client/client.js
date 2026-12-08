@@ -172,6 +172,17 @@ window.__ModuleLoader__.load({
       'transcript.noCapTitle': ['这个视频没拿到字幕', 'No captions for this video'],
       'transcript.noCapBili': ['B 站要登录 Cookie 才能读 AI 字幕。去「设置」里粘贴 SESSDATA，再重新解析。', 'Bilibili needs a signed-in cookie for AI captions. Paste SESSDATA in Settings and re-analyze.'],
       'transcript.noCapYt': ['YouTube 视频可能没有字幕，或作者关闭了自动字幕。', 'The YouTube video may have no captions, or the author disabled auto-captions.'],
+      'transcript.importTitle': ['拿不到字幕？可以手动粘贴一份', 'No captions? Paste a transcript manually'],
+      'transcript.importHint': ['YouTube 网页里「… 更多 → 显示转录稿」全选复制，粘贴到下面；格式是「时间 + 文字」或纯文字都行。', 'On the YouTube page open “… More → Show transcript”, copy it all, and paste below. Timestamps are optional.'],
+      'transcript.importPlaceholder': ['0:05 大家好，今天聊聊…\n0:12 首先看第一个…', '0:05 Hi everyone, today we…\n0:12 First, let’s look at…'],
+      'transcript.importBtn': ['导入并分析', 'Import'],
+      'transcript.importing': ['导入中…', 'Importing…'],
+      'transcript.importEmpty': ['请先粘贴字幕文本。', 'Paste some transcript text first.'],
+      'transcript.importOk': ['已导入 {n} 条字幕，可以重新生成总结了。', 'Imported {n} segments — you can regenerate the summary now.'],
+      'asr.install.diagnostics': ['复制诊断信息', 'Copy diagnostics'],
+      'asr.install.diagnosticsOk': ['诊断信息已复制，可以贴到 GitHub issue 里', 'Diagnostics copied to clipboard'],
+      'asr.install.failedGeneric': ['安装失败。点「复制诊断信息」把环境与日志贴到 GitHub issue 里。', 'Install failed. Click “Copy diagnostics” and paste it into a GitHub issue.'],
+      'transcript.importFail': ['导入失败：{msg}', 'Import failed: {msg}'],
       'transcript.search': ['在字幕里搜索关键词…', 'Search captions…'],
       'transcript.searchAria': ['搜索字幕', 'Search captions'],
       'transcript.count': ['共 {n} 条', '{n} segments'],
@@ -219,6 +230,14 @@ window.__ModuleLoader__.load({
       'settings.langEn': ['English', 'English'],
       'settings.model': ['当前模型', 'Current model'],
       'settings.cookie': ['B 站 Cookie', 'Bilibili cookie'],
+      'settings.youtubeTitle': ['YouTube 登录（可选）', 'YouTube sign-in (optional)'],
+      'settings.youtubeDesc': ['YouTube 偶尔会要求登录验证（“请登录，以便我们确认你不是聊天机器人”）。填一次 Cookie 就能继续解析这类视频。', 'YouTube sometimes asks for sign-in ("Sign in to confirm you’re not a bot"). Paste cookies once to analyze these videos.'],
+      'settings.youtubeCookie': ['Cookie 字符串', 'Cookie string'],
+      'settings.youtubeCookiePlaceholder': ['从浏览器 F12 → Application → Cookies → youtube.com 复制（可整串粘贴）', 'Copy from DevTools → Application → Cookies → youtube.com (paste the whole string)'],
+      'settings.youtubeCookiesFile': ['cookies.txt 路径（可选）', 'cookies.txt path (optional)'],
+      'settings.youtubeSave': ['保存 YouTube 登录', 'Save YouTube sign-in'],
+      'settings.youtubeSaved': ['已保存 YouTube 登录', 'YouTube sign-in saved'],
+      'settings.youtubeCleared': ['已清除 YouTube 登录', 'YouTube sign-in cleared'],
       'settings.cookieSet': ['已配置', 'Configured'],
       'settings.cookieUnset': ['未配置', 'Not configured'],
       'settings.cookieLabel': ['B 站 Cookie（SESSDATA）', 'Bilibili cookie (SESSDATA)'],
@@ -230,6 +249,7 @@ window.__ModuleLoader__.load({
       'settings.confirmClear': ['确认清空？', 'Clear?'],
       'error.bad-url': ['没认出这个链接：请粘贴 YouTube 或哔哩哔哩的视频链接（支持 BV 号、分享短链）。', 'Unrecognized link: paste a YouTube or Bilibili video URL (BV id or share link works).'],
       'error.not-found': ['没有找到这个视频，可能被删除或需要登录。', 'Video not found; it may be deleted or require sign-in.'],
+      'error.needs-cookies': ['YouTube 要求登录验证（反机器人检查）：在「设置 → YouTube 登录」粘贴 Cookie 或填写 cookies.txt 路径后重试。', 'YouTube asks for sign-in (bot check). Paste cookies or set a cookies.txt path under Settings → YouTube sign-in, then retry.'],
       'error.no-transcript': ['这个视频没有字幕，无法生成内容。可以先在设置里启用本地语音转写。', 'This video has no captions. You can enable local transcription in Settings.'],
       'error.unsupported': ['不支持的视频链接。', 'Unsupported video link.'],
       'error.internal': ['插件主机内部错误，请稍后重试。', 'Plugin host internal error; please retry later.'],
@@ -554,6 +574,7 @@ window.__ModuleLoader__.load({
       'frame-vision': '画面理解',
       'audio+vision': '语音 + 画面',
       'audio+ocr': '语音 + 画面文字',
+      imported: '手动导入字幕',
     };
     const LANG_LABEL = {
       zh: '中文', 'zh-cn': '中文', 'zh-hans': '中文', 'zh-tw': '繁體中文', 'zh-hant': '繁體中文',
@@ -1061,6 +1082,9 @@ window.__ModuleLoader__.load({
       if (code === 'asr-needs-ytdlp' || /yt-dlp[^\n]*(缺|没有|not found|ENOENT)/i.test(message)) {
         return '本地转写失败：缺少 yt-dlp（下载视频音轨要用），在终端执行 `brew install yt-dlp`，然后去设置点「刷新状态」再试。';
       }
+      if (code === 'needs-cookies') return '这个视频要求 YouTube 登录验证：去「设置 → YouTube 登录」粘贴 Cookie 或填 cookies.txt 路径；如果还是不行，在「原文」页手动粘贴字幕稿。';
+      if (code === 'youtube-no-formats') return 'YouTube 没有给这个视频可下载的音视频（只返回了 storyboard，通常是反机器人限制）：可以配置 YouTube 登录 Cookie 后重试，或在「原文」页手动粘贴字幕稿。';
+      if (code === 'video-unavailable') return '这个视频当前不可用（可能被删除、私享或地区限制）。';
       if (code === 'asr-no-tools' || /ffmpeg[^\n]*(缺|没有|not found|ENOENT)/i.test(message)) {
         return '本地转写失败：缺少 ffmpeg，在终端执行 `brew install ffmpeg`，然后去设置点「刷新状态」再试。';
       }
@@ -1841,7 +1865,8 @@ window.__ModuleLoader__.load({
     /* ------------------------------------------------------------------ 原文 */
 
     function TranscriptTab(props) {
-      const { doc, query, showAll, onQuery, onShowAll, onCopySegment, onCopyAll, onGoSettings, onSeek } = props;
+      const { doc, query, showAll, onQuery, onShowAll, onCopySegment, onCopyAll, onGoSettings, onSeek, onImport, importing } = props;
+      const [importText, setImportText] = useState('');
       const translateOn = Boolean(props.translateOn);
       const translateState = props.translate || EMPTY_TRANSLATION;
       const follow = props.follow !== false;
@@ -1873,13 +1898,34 @@ window.__ModuleLoader__.load({
         if (!visible && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
       }, [follow, currentIndex]);
       if (!hasTranscript(doc)) {
-        return h('div', { className: 'dvv-tabpane' }, h(EmptyState, {
-          title: t('transcript.noCapTitle'),
-          note: doc && doc.platform === 'bilibili'
-            ? t('transcript.noCapBili')
-            : t('transcript.noCapYt'),
-          action: h('div', { className: 'dvv-actions' }, h('button', { type: 'button', className: 'dvv-btn', 'data-primary': 'true', onClick: onGoSettings }, '去设置')),
-        }));
+        const submitImport = () => {
+          const text = String(importText ?? '').trim();
+          if (!text || typeof onImport !== 'function') return;
+          onImport(text);
+        };
+        return h('div', { className: 'dvv-tabpane' }, [
+          h(EmptyState, {
+            key: 'empty',
+            title: t('transcript.noCapTitle'),
+            note: doc && doc.platform === 'bilibili'
+              ? t('transcript.noCapBili')
+              : t('transcript.noCapYt'),
+            action: h('div', { className: 'dvv-actions' }, h('button', { type: 'button', className: 'dvv-btn', onClick: onGoSettings }, t('settings.title'))),
+          }),
+          h('div', { key: 'import', className: 'dvv-import' }, [
+            h('div', { key: 'h', className: 'dvv-import-title' }, t('transcript.importTitle')),
+            h('div', { key: 'hint', className: 'dvv-note' }, t('transcript.importHint')),
+            h('textarea', {
+              key: 'ta', className: 'dvv-textarea dvv-import-text', value: importText,
+              placeholder: t('transcript.importPlaceholder'),
+              onChange: (event) => setImportText(event.target.value),
+            }),
+            h('div', { key: 'row', className: 'dvv-actions' }, h('button', {
+              key: 'go', type: 'button', className: 'dvv-btn', 'data-primary': 'true',
+              disabled: Boolean(importing) || !String(importText).trim(), onClick: submitImport,
+            }, importing ? t('transcript.importing') : t('transcript.importBtn'))),
+          ]),
+        ]);
       }
       const keyword = String(query ?? '').trim().toLowerCase();
       const entries = segments.map((segment, index) => {
@@ -3054,7 +3100,7 @@ window.__ModuleLoader__.load({
       ]);
     }
 
-    function AsrSection({ asr, saving, note, error, onConfig, onRefresh, models, modelsError, downloading, onDownloadModel, onCancelDownload, onCopied, plan, planError, installing, onInstallAll, onInstall, onCancelInstall }) {
+    function AsrSection({ asr, saving, note, error, onConfig, onRefresh, models, modelsError, downloading, onDownloadModel, onCancelDownload, onCopied, plan, planError, installing, installError, onCopyDiagnostics, onInstallAll, onInstall, onCancelInstall }) {
       if (!asr) {
         return h('div', { className: 'dvv-asr-box' }, [
           h('div', { key: 't', className: 'dvv-label' }, t('asr.title')),
@@ -3247,6 +3293,14 @@ window.__ModuleLoader__.load({
       ]));
       if (busyId === 'all') rows.push(installProgress('all'));
       if (planError) rows.push(h('div', { key: 'plan-error', className: 'dvv-note' }, String(planError)));
+      if (installError) {
+        rows.push(h('div', { key: 'install-error', className: 'dvv-actions' }, [
+          h('span', { key: 'e', className: 'dvv-error' }, activeUiLang === 'en' ? t('asr.install.failedGeneric') : String(installError)),
+          onCopyDiagnostics
+            ? h('button', { key: 'd', type: 'button', className: 'dvv-btn dvv-btn-sm', onClick: () => onCopyDiagnostics() }, t('asr.install.diagnostics'))
+            : null,
+        ].filter(Boolean)));
+      }
       ASR_BINARIES.forEach(([key, labelKey, configKey]) => {
         const tool = tools[key] || {};
         const available = Boolean(tool.available);
@@ -3391,7 +3445,7 @@ window.__ModuleLoader__.load({
       ].filter(Boolean));
     }
 
-    function SettingsModal({ status, cookie, saving, note, onCookie, onSave, onClear, onClose, onRefresh, asr, asrSaving, asrNote, asrError, onAsrConfig, doc, onClearAnalysis, onClearChat, lang, onLang, asrModels, asrModelsError, modelDownloading, onDownloadModel, onCancelDownload, onRefreshAsr, asrPlan, installPlanError, installJob, onInstallComponent, onCancelInstall, storage, storageLoading, storageError, storageBusy, onRefreshStorage, onClearStorage, onPruneStorage }) {
+    function SettingsModal({ status, cookie, saving, note, onCookie, onSave, onClear, onClose, onRefresh, asr, asrSaving, asrNote, asrError, onAsrConfig, doc, onClearAnalysis, onClearChat, lang, onLang, asrModels, asrModelsError, modelDownloading, onDownloadModel, onCancelDownload, onRefreshAsr, asrPlan, installPlanError, installJob, installError, onCopyDiagnostics, onInstallComponent, onCancelInstall, storage, storageLoading, storageError, storageBusy, onRefreshStorage, onClearStorage, onPruneStorage, ytCookie, ytCookieFile, ytSaving, ytNote, onYtCookie, onYtCookieFile, onSaveYoutube, onClearYoutube }) {
       // 「清空本视频分析缓存」的二次确认只影响当前打开的视频。
       const [confirmCache, setConfirmCache] = useState(false);
       const model = status && status.model ? `${status.model.provider ?? '?'} · ${status.model.model ?? '?'}` : '未获取到（插件主机可能还没就绪）';
@@ -3427,19 +3481,43 @@ window.__ModuleLoader__.load({
               key: 't', className: 'dvv-textarea', value: cookie,
               placeholder: biliCookie
                 ? '已保存。留空保存表示不修改；要清除请点「清除」。'
-                : '浏览器 F12 → Application → Cookies → bilibili.com，复制 SESSDATA；整串或只填 SESSDATA=xxx 都可以',
+                : '浏览器 F12 → Application → Cookies → bilibili.com，复制 SESSDATA 的「值」贴进来即可（只给值、SESSDATA=xxx、整段 document.cookie 三种都认）',
               onChange: (event) => onCookie(event.target.value),
             }),
-            h('div', { key: 'h', className: 'dvv-note' }, 'B 站读 AI 字幕、官方总结需要登录态；YouTube 不需要 Cookie。凭证只写在本机 ~/.dsh/video-credentials.json（权限 600）。'),
+            h('div', { key: 'h', className: 'dvv-note' }, 'B 站读 AI 字幕、官方总结需要登录态；只粘 SESSDATA 的值也可以，插件会自动补上名字。YouTube 不需要这个 Cookie。凭证只写在本机 ~/.dsh/video-credentials.json（权限 600）。'),
           ]),
           h('div', { key: 'actions', className: 'dvv-actions' }, [
             h('button', { key: 'save', type: 'button', className: 'dvv-btn', 'data-primary': 'true', disabled: saving, onClick: () => onSave(cookie) }, saving ? t('common.saving') : t('common.save')),
             h('button', { key: 'clear', type: 'button', className: 'dvv-btn', disabled: saving, onClick: () => onClear() }, t('common.clear')),
             note ? h('span', { key: 'note', className: 'dvv-note' }, note) : null,
           ].filter(Boolean)),
+          h('div', { key: 'yt', className: 'dvv-field' }, [
+            h('div', { key: 'l', className: 'dvv-label' }, t('settings.youtubeTitle')),
+            h('div', { key: 'd', className: 'dvv-note' }, t('settings.youtubeDesc')),
+            h('textarea', {
+              key: 'c', className: 'dvv-textarea', value: ytCookie,
+              placeholder: t('settings.youtubeCookiePlaceholder'),
+              onChange: (event) => onYtCookie(event.target.value),
+            }),
+            h('input', {
+              key: 'f', className: 'dvv-input', value: ytCookieFile,
+              placeholder: t('settings.youtubeCookiesFile'),
+              onChange: (event) => onYtCookieFile(event.target.value),
+            }),
+            h('div', { key: 'a', className: 'dvv-actions' }, [
+              h('button', { key: 's', type: 'button', className: 'dvv-btn', disabled: ytSaving, onClick: () => onSaveYoutube() }, ytSaving ? t('common.saving') : t('settings.youtubeSave')),
+              h('button', { key: 'x', type: 'button', className: 'dvv-btn', disabled: ytSaving, onClick: () => onClearYoutube() }, t('common.clear')),
+              ytNote ? h('span', { key: 'n', className: 'dvv-note' }, ytNote) : null,
+            ].filter(Boolean)),
+            h('div', { key: 'h2', className: 'dvv-note' }, '凭证只写在本机 ~/.dsh/video-credentials.json（权限 600）；解析与 yt-dlp 下载都会带上。'),
+          ]),
           h('div', { key: 'caps', className: 'dvv-caps' }, [
             h('div', { key: 'label', className: 'dvv-label' }, t('settings.caps')),
-            h(CapabilityRow, { key: 'yt', name: 'YouTube', ok: Boolean(status && status.platforms && status.platforms.youtube !== false), text: '官方字幕 / 自动识别音轨，无需 Cookie 直接可读。' }),
+            h(CapabilityRow, {
+              key: 'yt', name: 'YouTube',
+              ok: Boolean(status && status.platforms && status.platforms.youtube !== false),
+              text: ytCookie || ytCookieFile ? '已配置登录 Cookie：需要登录验证的视频也能解析。' : '官方字幕 / 自动识别音轨，无需 Cookie 直接可读；遇到「要求登录验证」时在下方填 Cookie 即可。',
+            }),
             h(CapabilityRow, {
               key: 'bili', name: '哔哩哔哩', ok: biliCookie,
               text: biliCookie ? '已配置 Cookie：可读 AI 字幕、B 站官方总结与分 P 信息。' : '未配置 Cookie：只能读标题、封面、时长等元信息，拿不到 AI 字幕。',
@@ -3476,6 +3554,7 @@ window.__ModuleLoader__.load({
             onDownloadModel, onCancelDownload,
             onCopied: () => {},
             plan: asrPlan, planError: installPlanError, installing: installJob,
+            installError: installError || '', onCopyDiagnostics,
             onInstallAll: (backend) => { if (onInstallComponent) onInstallComponent('all', backend); },
             onInstall: (id, backend) => { if (onInstallComponent) onInstallComponent(id, backend); },
             onCancelInstall: () => { if (onCancelInstall) onCancelInstall(); },
@@ -3516,6 +3595,10 @@ window.__ModuleLoader__.load({
       const [cookie, setCookie] = useState('');
       const [savingCookie, setSavingCookie] = useState(false);
       const [cookieNote, setCookieNote] = useState('');
+      const [ytCookie, setYtCookie] = useState('');
+      const [ytCookieFile, setYtCookieFile] = useState('');
+      const [savingYt, setSavingYt] = useState(false);
+      const [ytNote, setYtNote] = useState('');
       const [historyItems, setHistoryItems] = useState([]);
       const [historyError, setHistoryError] = useState('');
       const [historyQuery, setHistoryQuery] = useState('');
@@ -3537,6 +3620,7 @@ window.__ModuleLoader__.load({
       const [asrPlan, setAsrPlan] = useState(null);
       const [asrPlanError, setAsrPlanError] = useState('');
       const [installJob, setInstallJob] = useState(EMPTY_INSTALL);
+      const [installError, setInstallError] = useState('');
       const [transcribe, setTranscribe] = useState(EMPTY_TRANSCRIBE);
       const [mindmap, setMindmap] = useState(EMPTY_MINDMAP);
       const [titlesLoading, setTitlesLoading] = useState(false);
@@ -3588,6 +3672,34 @@ window.__ModuleLoader__.load({
         try { window.clearTimeout(toastTimer.current); } catch { /* ignore */ }
         toastTimer.current = window.setTimeout(() => { if (mounted.current) setToast(''); }, 1600);
       }, []);
+
+      /* ---- 手动导入字幕稿（YouTube 拿不到字幕时的兜底） ---- */
+
+      const [importing, setImporting] = useState(false);
+      const importTranscript = useCallback(async (text) => {
+        const target = docRef.current;
+        if (!target) return;
+        setImporting(true);
+        try {
+          const response = await call('transcript/import', null, {
+            method: 'POST',
+            body: { docId: target.docId, text, lang: aiLang() },
+          });
+          if (!response || response.ok === false) {
+            showToast(t('transcript.importFail', { msg: response?.error || '未知错误' }));
+            return;
+          }
+          const transcript = response?.transcript ?? null;
+          if (transcript) {
+            setDoc((prev) => (prev ? { ...prev, transcript } : prev));
+            showToast(t('transcript.importOk', { n: transcript.segments?.length ?? 0 }));
+          }
+        } catch (error) {
+          showToast(t('transcript.importFail', { msg: error?.message || String(error) }));
+        } finally {
+          setImporting(false);
+        }
+      }, [showToast, t]);
 
       const copy = useCallback(async (text, okMessage) => {
         const ok = await copyText(text);
@@ -3755,6 +3867,16 @@ window.__ModuleLoader__.load({
 
       /* ---- 本机组件一键安装：GET /install/plan、POST /install（SSE） ---- */
 
+      const copyInstallDiagnostics = useCallback(async () => {
+        try {
+          const value = await call('install/diagnostics');
+          const ok = await copyText(JSON.stringify(value ?? {}, null, 2));
+          showToast(t(ok ? 'asr.install.diagnosticsOk' : 'toast.copyFailed'));
+        } catch (caught) {
+          showToast(String((caught && caught.message) || t('common.unknown')));
+        }
+      }, [showToast]);
+
       const refreshStorage = useCallback(async () => {
         setStorageLoading(true);
         try {
@@ -3877,7 +3999,9 @@ window.__ModuleLoader__.load({
             if (caught && caught.name === 'AbortError') {
               if (mounted.current) showToast(t('toast.installCancelled'));
             } else if (mounted.current) {
-              showToast(friendlyInstallError(caught));
+              const message = friendlyInstallError(caught);
+              setInstallError(message);
+              showToast(message);
             }
           } finally {
             if (installAbort.current === controller) installAbort.current = null;
@@ -3885,6 +4009,7 @@ window.__ModuleLoader__.load({
             if (mounted.current) {
               setInstallJob(EMPTY_INSTALL);
               if (finished) {
+                setInstallError('');
                 if (target === 'all') showToast(t('toast.installAllDone', { count: names.length }));
                 else showToast(t('toast.installDone', { name: names[0] || target }));
                 void refreshAsr(true);
@@ -4991,6 +5116,26 @@ window.__ModuleLoader__.load({
         }
       }, [refreshStatus]);
 
+      const submitYoutube = useCallback(async (cookieValue, fileValue, okMessage) => {
+        setSavingYt(true);
+        setYtNote('');
+        try {
+          await post('credentials', {
+            youtubeCookie: String(cookieValue ?? '').trim(),
+            youtubeCookiesFile: String(fileValue ?? '').trim(),
+          });
+          if (!mounted.current) return;
+          setYtNote(okMessage || t('settings.youtubeSaved'));
+          setYtCookie('');
+          setYtCookieFile('');
+          await refreshStatus();
+        } catch (caught) {
+          if (mounted.current) setYtNote(`保存失败：${String(caught?.message ?? caught)}`);
+        } finally {
+          if (mounted.current) setSavingYt(false);
+        }
+      }, [refreshStatus]);
+
       /* --------------------------------------------------------------- 副作用 */
 
       useEffect(() => () => {
@@ -5119,6 +5264,7 @@ window.__ModuleLoader__.load({
             onCopyAll: copyAllSegments,
             onGoSettings: openSettings,
             onSeek: seekTo,
+            onImport: importTranscript, importing,
             translate: translation, translateOn, targetLang: translateTarget,
             follow, currentSeconds,
             onToggleTranslate: () => setTranslateOn((value) => !value),
@@ -5361,7 +5507,7 @@ window.__ModuleLoader__.load({
           onDownloadModel: (id, force) => downloadAsrModels(id, force),
           onCancelDownload: cancelModelDownload,
           onRefreshAsr: () => { void refreshAsr(true); void loadAsrModels(); void loadInstallPlan(); },
-          asrPlan, installPlanError: asrPlanError, installJob,
+          asrPlan, installPlanError: asrPlanError, installJob, installError, onCopyDiagnostics: () => { void copyInstallDiagnostics(); },
           onInstallComponent: (id, backend) => installComponents(id, backend),
           onCancelInstall: cancelInstall,
           onAsrConfig: (patch) => { void submitAsrConfig(patch); },
@@ -5372,6 +5518,11 @@ window.__ModuleLoader__.load({
           onRefreshStorage: () => { void refreshStorage(); },
           onClearStorage: (kind) => { void clearStorageCache(kind); },
           onPruneStorage: () => { void pruneStorageCache(); },
+          ytCookie, ytCookieFile, ytSaving: savingYt, ytNote,
+          onYtCookie: (value) => setYtCookie(value),
+          onYtCookieFile: (value) => setYtCookieFile(value),
+          onSaveYoutube: () => { void submitYoutube(ytCookie, ytCookieFile, t('settings.youtubeSaved')); },
+          onClearYoutube: () => { void submitYoutube('', '', t('settings.youtubeCleared')); },
         }) : null,
         toast ? h('div', { key: 'toast', className: 'dvv-toast', role: 'status' }, toast) : null,
       ].filter(Boolean));
@@ -5432,6 +5583,9 @@ a.dvv-toolbar-title:hover{color:var(--dsw-alias-brand-primary)}
 .dvv-warn{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:19px;color:var(--dsw-alias-state-warn-primary);background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.1));border-left:3px solid var(--dsw-alias-state-warn-primary);border-radius:8px;padding:8px 12px;margin:8px 0}
 .dvv-spacer{flex:1}
 .dvv-note{font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary)}
+.dvv-import{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.dvv-import-title{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.dvv-import-text{min-height:140px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.6}
 .dvv-home{flex:none;display:flex;flex-direction:column;gap:14px;width:100%;max-width:820px;margin:0 auto;padding:3.5vh 18px 10px}
 .dvv-home-hero{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:10px}
 .dvv-home-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}

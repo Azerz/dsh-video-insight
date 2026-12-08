@@ -985,11 +985,28 @@ function resetRoutes() {
         { type: 'done', installed: ['yt-dlp'], status: 'ok' },
       ] };
     },
+    'transcript/import': () => ({
+      ok: true,
+      value: {
+        docId: 'bilibili:BVnocap1',
+        transcript: {
+          available: true, source: 'imported', engine: 'manual', engineLabel: '手动导入字幕', lang: 'zh',
+          chars: 26,
+          segments: [
+            { start: 5, end: 12, text: '大家好，今天聊聊国产靴子品牌' },
+            { start: 12, end: 20, text: '第一个品牌主打固特异工艺' },
+          ],
+        },
+      },
+    }),
     credentials: () => ({ ok: true, value: { bilibili: { cookie: true } } }),
     resolve: (call) => {
       const target = String(call.params.url || '');
       if (target.includes('bad-url')) {
         return { ok: false, code: 'bad-url', error: '链接无法识别，请粘贴 YouTube 或 B 站视频链接。' };
+      }
+      if (target.includes('needcookie')) {
+        return { ok: false, code: 'needs-cookies', error: 'YouTube 要求登录验证（反机器人检查）：请在「设置 → YouTube 登录」里粘贴 Cookie 或 cookies.txt 路径后重试。' };
       }
       if (target.includes('cache1')) return { ok: true, value: CACHE_DOC };
       if (target.includes('BVnocap1') || target.includes('nocap')) return { ok: true, value: NOCAP_DOC };
@@ -1573,6 +1590,17 @@ tree = await settle();
 clickText(tree, '保存');
 tree = await settle();
 check('保存 Cookie POST /credentials', callsOf('credentials').some((call) => call.body && call.body.bilibiliCookie === 'SESSDATA=abc'));
+
+const ytField = findOne(tree, (node) => node.__host === 'element' && hasClass(node, 'dvv-field') && nodeText(node).includes('YouTube 登录'));
+check('设置弹窗有 YouTube 登录区块', Boolean(ytField));
+const ytArea = ytField ? byTag(ytField, 'textarea') : null;
+change(ytArea, 'SID=xyz; HSID=abc');
+tree = await settle();
+clickText(tree, '保存 YouTube 登录');
+tree = await settle();
+const ytCall = callsOf('credentials').filter((call) => call.body && 'youtubeCookie' in call.body).slice(-1)[0];
+check('保存 YouTube Cookie POST /credentials', Boolean(ytCall) && ytCall.body.youtubeCookie === 'SID=xyz; HSID=abc');
+checkIncludes('保存后提示 YouTube 登录已保存', nodeText(tree), 'YouTube 登录');
 checkIncludes('语音转写区块', nodeText(tree), '本地语音转写');
 checkIncludes('抽帧间隔字段', nodeText(tree), '抽帧间隔（秒）');
 checkIncludes('画面理解帧数字段', nodeText(tree), '画面理解最多帧数');
@@ -1771,6 +1799,19 @@ clickText(tree, '原文');
 tree = await settle();
 checkIncludes('原文页解释没拿到字幕', nodeText(tree), '这个视频没拿到字幕');
 check('无转写稿时不渲染双语开关', !buttonByText(tree, '双语'));
+check('无字幕时显示手动粘贴导入区', Boolean(byClass(tree, 'dvv-import')));
+const importBox = byClass(tree, 'dvv-import-text');
+check('粘贴导入区有输入框', Boolean(importBox));
+change(importBox, '0:05 大家好，今天聊聊国产靴子品牌\n0:12 第一个品牌主打固特异工艺');
+tree = await settle();
+clickText(tree, '导入并分析');
+tree = await settle(20);
+tree = await settle(40);
+const importCalls = callsOf('transcript/import').filter((call) => call.method === 'POST');
+check('导入走 POST /transcript/import', importCalls.length === 1 && String(importCalls[0].body.text).includes('国产靴子品牌'));
+console.log('DBG after import text:', nodeText(tree).slice(0,200).replace(/\n/g,' | '));
+checkIncludes('导入后原文页显示字幕', nodeText(tree), '第一个品牌主打固特异工艺');
+checkIncludes('导入来源徽标', nodeText(tree), '手动导入字幕');
 
 /* ---------------------------------------------------------------- 自动转写 */
 
@@ -2699,5 +2740,13 @@ if (failures.length) {
   for (const item of failures) console.log(`  ✗ ${item}`);
   process.exit(1);
 }
+clickText(tree, '关闭');
+tree = await settle();
+change(byClass(tree, 'dvv-home-input'), 'https://www.youtube.com/watch?v=needcookie1');
+tree = await settle();
+keydown(byClass(tree, 'dvv-home-input'), 'Enter');
+tree = await settle(60);
+checkIncludes('YouTube 要求登录时提示填 Cookie', nodeText(tree), 'YouTube 要求登录验证');
+
 console.log(`pass ${pass}/${pass}（${pass} 项全部通过）`);
 process.exit(0);

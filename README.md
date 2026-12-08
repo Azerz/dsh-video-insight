@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-plugin-4d6bfe.svg)](https://github.com/deepseek-ai)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg)](#已知限制)
-[![Version](https://img.shields.io/badge/dsh--video--insight-v0.12.4-blue.svg)](package.json)
+[![Version](https://img.shields.io/badge/dsh--video--insight-v0.12.5-blue.svg)](package.json)
 
 ![dsh-video-insight](icon.svg)
 
@@ -38,7 +38,7 @@
 | 关键画面 | 关键画面总览（PPT 模式）：与章节共用同一份大纲（`GET /outline`），一屏看到每章的代表画面；点「生成画面描述」让视觉模型一次性看完这套画面并给每章写一句描述（`POST /outline/visuals`，拼图后只发一张图），描述按视频缓存，章节页签也复用；点一张跳到那个画面并继续播放 |
 | 分镜 | 按镜头切点抽帧、拼成**分镜拼图**（`POST /storyboard`，3 列；**帧数与张数按视频时长和剪辑密度自动定**：默认约每 20 秒一帧，一张最多 24 格，超过自动分成 2 张），每格左上角标时间；点任意一格跳到那个画面并继续播放。可选「附画面描述」让视觉模型逐张给每格写一句描述（悬停格子可见）。图片按视频缓存在 `~/.dsh/video-storyboards/`，切回页签秒开；低清视频和镜头切点也按视频缓存在 `~/.dsh/video-assets/`，转写、画面理解、分镜共用同一份，第二次打开页签不再重新下载 |
 | 追问 | 左栏下方对话框：基于转写稿的 RAG 多轮问答（检索相关段落后再回答），回答带 `[mm:ss]`，下方「依据」chip 可点击跳转；对话按视频缓存。空态先给固定三句，再给 **AI 根据本视频总结生成的 3 条建议追问**（虚线 chip，点一下直接问） |
-| 设置 | 填 B 站 Cookie（SESSDATA），保存到 `~/.dsh/video-credentials.json`（0600）；可清除 |
+| 设置 | 填 B 站 Cookie（SESSDATA）与可选的 YouTube 登录 Cookie，保存到 `~/.dsh/video-credentials.json`（0600）；可清除 |
 | 历史 | 最近 100 条解析/分析记录（可搜索、可收藏星标），存在 `~/.dsh/video-history.json`（跨浏览器、跨重启都在），点击重新打开，可单条删除或清空 |
 
 左栏的**可折叠内嵌播放器**：面板里的 iframe 指向 host 的 `/dsh-video/api/player` 外壳页——桌面客户端主界面跑在 `dsh-app://` 自定义协议下，直接嵌 YouTube 会被拒绝播放，外壳页以 http 起源加载后再嵌真正的播放器：YouTube 走官方 IFrame Player API（`seekTo` + `playVideo`，点时间戳直接跳过去并继续播放），B 站走 `player.bilibili.com`（分 P、`t` 起始秒数都支持，seek 只重载内层 iframe）。章节、原文、思维导图里的时间戳点了会 seek 到对应位置，折叠状态下会先展开再跳。折叠偏好记在 localStorage。窄窗口（<980px）自动改成单列堆叠。
@@ -62,6 +62,8 @@
 4. 接口对并发敏感（同时打几下就 `-352`），插件内做了**全局串行队列** + `buvid3/buvid4` 指纹兜底。
 
 **B 站 Cookie 怎么填**：浏览器登录 bilibili.com → DevTools → Application → Cookies → 复制 `SESSDATA` 的值，粘进面板「设置」。插件会自己拼成 `SESSDATA=...` 并补 `buvid3`。只填 SESSDATA 就够。
+
+**YouTube 登录 Cookie（可选）**：YouTube 偶尔会要求登录验证（「请登录，以便我们确认你不是聊天机器人」），这时不填 Cookie 只会提示 `needs-cookies`。在「设置 → YouTube 登录」里粘贴浏览器里 youtube.com 的 Cookie（整串即可，插件会转成 yt-dlp 能读的 Netscape 格式），或填一个导出的 `cookies.txt` 绝对路径；解析与 yt-dlp 下载都会带上。
 
 ## 没有字幕？本地语音转写兜底
 
@@ -213,7 +215,7 @@ host 半零外部依赖（只用 Node 内置 `fetch`/`crypto`），不写锁文�
 | POST | `/dsh-video/api/translate/clear` | `{docId, lang}` 删掉该视频该语言的译文 |
 | GET | `/dsh-video/api/mindmap?docId=&force=1` | 字幕 → `{ok,value:{docId,mindmap:{title,children[]},source:'llm'\|'cache',generatedAt,cached}}`；无字幕 `code:'no-transcript'`；结果写分析缓存 |
 | GET | `/dsh-video/api/player?platform=&id=&page=&start=` | 播放器外壳 HTML：桌面端自定义协议下让 YouTube 能正常内嵌播放，面板 iframe 指向它 |
-| POST | `/dsh-video/api/credentials` | `{bilibiliCookie}` 保存；传空串即清除 |
+| POST | `/dsh-video/api/credentials` | `{bilibiliCookie}` / `{youtubeCookie, youtubeCookiesFile}` 保存；传空串即清除 |
 | POST | `/dsh-video/api/credentials/clear` | 清空凭证 |
 | GET | `/dsh-video/api/analysis?docId=` | 取某个视频的分析缓存：`{ok,value:{docId,analysis:{summary,chapters,mindmap,chat}}}` |
 | POST | `/dsh-video/api/analysis/clear` | `{docId}` 清掉该视频全部缓存（总结/章节/导图/对话） |
@@ -274,6 +276,10 @@ host 半零外部依赖（只用 Node 内置 `fetch`/`crypto`），不写锁文�
 ```
 
 面板「设置」里保存的 Cookie 与本地转写配置都写在 `~/.dsh/video-credentials.json`，**优先级高于**行配置，改完立即生效。
+
+## 手动导入字幕
+
+有些 YouTube 视频既没有 CC、也拿不到音轨（反机器人限制），yt-dlp 同样下不动。这时打开「原文」页，把 YouTube「… 更多 → 显示转录稿」里的文字整段粘贴进来，点「导入并分析」即可：带不带时间戳都行，导入后总结、章节、导图、追问都会用它。
 
 ## 多语言
 
