@@ -1797,7 +1797,7 @@ checkIncludes('无字幕显示告警条', nodeText(tree), '这个视频没有可
 checkIncludes('告警条说明 B 站需要 Cookie', nodeText(tree), 'B 站 AI 字幕需要登录 Cookie');
 clickText(tree, '原文');
 tree = await settle();
-checkIncludes('原文页解释没拿到字幕', nodeText(tree), '这个视频没拿到字幕');
+checkIncludes('原文页由统一提示条解释无字幕', nodeText(tree), '这个视频没有字幕');
 check('无转写稿时不渲染双语开关', !buttonByText(tree, '双语'));
 check('无字幕时显示手动粘贴导入区', Boolean(byClass(tree, 'dvv-import')));
 const importBox = byClass(tree, 'dvv-import-text');

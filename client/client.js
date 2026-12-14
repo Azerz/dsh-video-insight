@@ -802,6 +802,9 @@ window.__ModuleLoader__.load({
       } catch { return 1; }
     }
 
+    /** 独立 loopback 播放器外壳基址（GET /status 的 playerBase）；空串表示还没拿到。 */
+    let playerShellBase = '';
+
     /** 规范化 Host 起源：只接受 http(s)，去掉尾部斜杠。 */
     function normalizeHostBase(value) {
       const raw = String(value || '').trim().replace(/\/+$/, '');
@@ -847,7 +850,11 @@ window.__ModuleLoader__.load({
       if (!id || !doc) return null;
       const platform = doc.platform === 'youtube' ? 'youtube' : 'bilibili';
       const start = Math.max(0, Math.floor(Number(startAt) || 0));
-      const path = `/dsh-video/api/player?platform=${platform}&id=${encodeURIComponent(id)}&page=${playerPage(doc)}&start=${start}`;
+      const query = `platform=${platform}&id=${encodeURIComponent(id)}&page=${playerPage(doc)}&start=${start}`;
+      // 桌面端（dsh-app://）：host 的 /dsh-video/api/player 对跨站 iframe 请求返回 403，
+      // 用插件自起的 loopback 外壳服务（无认证、只出播放器页）。
+      if (playerShellBase) return `${playerShellBase}/player?${query}`;
+      const path = `/dsh-video/api/player?${query}`;
       const transport = playerTransportBase();
       if (transport) return `${transport}${path}`;
       // 面板本身是 http(s)：走同源相对路径，Host 会把 /dsh-video/api/* 代理到插件。
@@ -1389,7 +1396,6 @@ window.__ModuleLoader__.load({
       const src = playerSrc(doc, startAt);
       return h('section', { className: 'dvv-player' }, [
         h('div', { key: 'bar', className: 'dvv-player-bar' }, [
-          h(PlatformBadge, { key: 'p', platform: doc.platform, compact: true }),
           h('span', { key: 't', className: 'dvv-player-title' }, collapsed ? t('player.collapsed') : t('player.title')),
           h('div', { key: 's', className: 'dvv-spacer' }),
           h('a', {
@@ -1708,13 +1714,8 @@ window.__ModuleLoader__.load({
       const official = doc && doc.officialSummary && doc.officialSummary.summary ? String(doc.officialSummary.summary) : '';
       const parts = [];
       if (!available) {
-        parts.push(h('div', { key: 'cap', className: 'dvv-notice' }, [
-          h('div', { key: 't', className: 'dvv-notice-title' }, t('summary.noCapTitle')),
-          h('div', { key: 'd', className: 'dvv-note' }, doc && doc.platform === 'bilibili'
-            ? t('summary.noCapBili')
-            : t('summary.noCapYt')),
-          h('div', { key: 'a', className: 'dvv-actions' }, h('button', { type: 'button', className: 'dvv-btn', 'data-primary': 'true', onClick: onGoSettings }, '去设置')),
-        ]));
+        // 无字幕说明已经由页签上方的 TranscriptNote 统一展示（避免同屏两遍同样的提示）；
+        // 这里只在有官方摘要时直接展示它。
         if (official) {
           parts.push(h('div', { key: 'official', className: 'dvv-official' }, [
             h('div', { key: 'l', className: 'dvv-label' }, t('summary.official')),
@@ -1931,15 +1932,8 @@ window.__ModuleLoader__.load({
           if (!text || typeof onImport !== 'function') return;
           onImport(text);
         };
+        // 无字幕说明统一由页签上方的 TranscriptNote 展示，这里只留「手动粘贴字幕」的入口。
         return h('div', { className: 'dvv-tabpane' }, [
-          h(EmptyState, {
-            key: 'empty',
-            title: t('transcript.noCapTitle'),
-            note: doc && doc.platform === 'bilibili'
-              ? t('transcript.noCapBili')
-              : t('transcript.noCapYt'),
-            action: h('div', { className: 'dvv-actions' }, h('button', { type: 'button', className: 'dvv-btn', onClick: onGoSettings }, t('settings.title'))),
-          }),
           h('div', { key: 'import', className: 'dvv-import' }, [
             h('div', { key: 'h', className: 'dvv-import-title' }, t('transcript.importTitle')),
             h('div', { key: 'hint', className: 'dvv-note' }, t('transcript.importHint')),
@@ -3775,6 +3769,7 @@ window.__ModuleLoader__.load({
         try {
           const value = await call('status');
           if (!mounted.current) return;
+          if (value && typeof value.playerBase === 'string') playerShellBase = normalizeHostBase(value.playerBase);
           setStatus(value || {});
           setStatusError('');
         } catch (caught) {
@@ -5262,6 +5257,9 @@ window.__ModuleLoader__.load({
       const jobsByDoc = buildJobsByDoc(jobs.jobs);
       const currentJob = doc ? jobsByDoc.get(doc.docId) : null;
       const jobsActiveCount = Number(jobs.active) > 0 ? Number(jobs.active) : Array.from(jobsByDoc.values()).filter(jobActive).length;
+      // 当前视频的后台任务已经有工具栏进度条；全局任务条只在首页，或还有其他视频在排队/解析时才出现，
+      // 避免同屏重复显示两条一样的「后台解析 N% · stage」。
+      const otherJobsActive = Math.max(0, jobsActiveCount - (currentJob && jobActive(currentJob) ? 1 : 0));
 
       let tabBody = null;
       if (doc) {
@@ -5502,7 +5500,7 @@ window.__ModuleLoader__.load({
           }),
           h('button', { key: 'go', type: 'button', className: 'dvv-btn', 'data-primary': 'true', disabled: resolveBusy, onClick: () => { void resolve(url); } }, resolveBusy ? t('home.resolving') : t('home.resolve')),
         ]) : null,
-        jobActiveCount > 0 ? h(GlobalJobbar, {
+        jobActiveCount > 0 && (!doc || otherJobsActive > 0) ? h(GlobalJobbar, {
           key: 'jobbar', jobs: jobList, onExpand: () => setOverlay(overlay === 'jobs' ? '' : 'jobs'),
         }) : null,
         banners.length ? h('div', { key: 'banners', className: 'dvv-banners' }, banners) : null,
@@ -5620,7 +5618,7 @@ a.dvv-toolbar-title:hover{color:var(--dsw-alias-brand-primary)}
 .dvv-warn{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:19px;color:var(--dsw-alias-state-warn-primary);background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.1));border-left:3px solid var(--dsw-alias-state-warn-primary);border-radius:8px;padding:8px 12px;margin:8px 0}
 .dvv-spacer{flex:1}
 .dvv-note{font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary)}
-.dvv-import{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.dvv-import{margin-top:6px;display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.1));background:var(--dsw-alias-bg-layer-1,transparent)}
 .dvv-import-title{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
 .dvv-import-text{min-height:140px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.6}
 .dvv-home{flex:none;display:flex;flex-direction:column;gap:14px;width:100%;max-width:820px;margin:0 auto;padding:3.5vh 18px 10px}
@@ -5639,7 +5637,7 @@ a.dvv-toolbar-title:hover{color:var(--dsw-alias-brand-primary)}
 .dvv-home-input{flex:1;min-width:0;font:inherit;font-size:14px;line-height:26px;padding:9px 18px;border-radius:999px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.14));background:var(--dsw-alias-bg-layer-1,transparent);color:inherit;outline:none;transition:border-color .15s ease,box-shadow .15s ease}
 .dvv-home-input:focus{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,transparent)}
 .dvv-home-btn{flex:none;padding:0 22px;border-radius:999px;font-size:13px}
-.dvv-home-hint{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary)}
+.dvv-home-hint{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin-top:4px;padding:6px 12px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));background:var(--dsw-alias-bg-layer-1,transparent);font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary)}
 .dvv-btn-mini{padding:0 10px;line-height:22px;font-size:12px;border-radius:999px}
 .dvv-home-recent{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;width:100%;max-width:960px;margin:8px auto 0;padding:0 2px 12px}
 .dvv-recent-cards .dvv-recent-head{justify-content:flex-start}
@@ -5671,7 +5669,7 @@ a.dvv-toolbar-title:hover{color:var(--dsw-alias-brand-primary)}
 .dvv-plat{display:inline-block;font-size:11px;line-height:16px;font-weight:600;color:#fff;padding:0 7px;border-radius:999px}
 .dvv-plat-compact{font-size:10px;line-height:15px;padding:0 6px}
 .dvv-dur{font-size:11px;line-height:16px;padding:0 7px;border-radius:999px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.14));color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
-.dvv-meta-line{font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary);padding:2px 0 8px}
+.dvv-meta-line{display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary);padding:2px 0 8px}
 .dvv-time-pill{margin-left:auto;flex:none;align-self:center;font-size:11px;line-height:18px;padding:0 8px;border-radius:999px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.12));color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .dvv-tabbar{flex:none;display:flex;gap:2px;padding:2px 0 6px;border-bottom:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08))}
 .dvv-tab{appearance:none;border:none;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:24px;padding:3px 14px;border-radius:999px;cursor:pointer}
@@ -5856,7 +5854,7 @@ a.dvv-toolbar-title:hover{color:var(--dsw-alias-brand-primary)}
 .dvv-drawer-foot{display:flex;gap:8px;padding:10px 16px;border-top:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.1))}
 .dvv-btn[data-danger="true"]{border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary)}
 .dvv-empty-note{font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary);border:1px dashed var(--dsw-alias-border-l1,rgba(0,0,0,.14));border-radius:10px;padding:12px 14px;margin:8px 0}
-.dvv-asr-note{border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.12));border-left:3px solid var(--dsw-alias-brand-primary);border-radius:10px;padding:10px 14px;margin:8px 0;background:var(--dsw-alias-bg-layer-1,transparent);display:flex;flex-direction:column;gap:6px}
+.dvv-asr-note{border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.12));border-left:3px solid var(--dsw-alias-brand-primary);border-radius:10px;padding:9px 12px;margin:6px 0;background:var(--dsw-alias-bg-layer-1,transparent);display:flex;flex-direction:column;gap:5px}
 .dvv-asr-note-title{font-size:13px;line-height:20px;font-weight:600}
 .dvv-asr-phase{display:flex;align-items:center;gap:8px;font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary);padding:2px 0}
 .dvv-progress{position:relative;height:6px;border-radius:999px;overflow:hidden;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.16));margin:2px 0}

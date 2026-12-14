@@ -39,7 +39,7 @@
 
 页签之外：左栏下方常驻**追问**对话框——基于转写稿的 RAG 多轮问答（检索相关段落后再回答），回答带 `[mm:ss]`，下方「依据」chip 可点击跳转，对话按视频缓存，空态给固定三句 + AI 根据本视频生成的 3 条建议追问；顶部工具栏有**历史**（最近 100 条记录，可搜索、收藏星标，存 `~/.dsh/video-history.json`）与**设置**（B 站 / YouTube Cookie、本地转写、存储管理等，Cookie 存 `~/.dsh/video-credentials.json`，0600）。
 
-左栏的**可折叠内嵌播放器**：面板里的 iframe 指向 host 的 `/dsh-video/api/player` 外壳页——桌面客户端主界面跑在 `dsh-app://` 自定义协议下，直接嵌 YouTube 会被拒绝播放，外壳页以 http 起源加载后再嵌真正的播放器：YouTube 走官方 IFrame Player API（`seekTo` + `playVideo`，点时间戳直接跳过去并继续播放），B 站走 `player.bilibili.com`（分 P、`t` 起始秒数都支持，seek 只重载内层 iframe）。章节、原文、思维导图里的时间戳点了会 seek 到对应位置，折叠状态下会先展开再跳。折叠偏好记在 localStorage。窄窗口（<980px）自动改成单列堆叠。
+左栏的**可折叠内嵌播放器**：面板里的 iframe 指向 host 的播放器外壳页——桌面客户端主界面跑在 `dsh-app://` 自定义协议下，直接嵌 YouTube 会被拒绝播放。外壳页由插件自带的极简 HTTP 服务提供（只监听 `127.0.0.1` 的随机端口，地址取自 `/status` 的 `playerBase`；B 站/YouTube 都能加载），以 http 起源加载后再嵌真正的播放器：YouTube 走官方 IFrame Player API（`seekTo` + `playVideo`，点时间戳直接跳过去并继续播放），B 站走 `player.bilibili.com`（分 P、`t` 起始秒数都支持，seek 只重载内层 iframe）。章节、原文、思维导图里的时间戳点了会 seek 到对应位置，折叠状态下会先展开再跳。折叠偏好记在 localStorage。窄窗口（<980px）自动改成单列堆叠。
 
 顶部还有「重新生成 / 停止 / 复制」；错误一律是中文可读文案，不抛原始堆栈。
 

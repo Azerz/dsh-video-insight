@@ -404,6 +404,7 @@ data: {"type":"error","code":"asr-needs-ytdlp","message":"…"}
 - seek：面板向外壳 iframe `postMessage({type:'dsh-video:seek', seconds})`；外壳先排队到播放器就绪，再 `seekTo(秒, true)` + `playVideo()`（哔哩哔哩重建内层 src 带 `t` 与 `autoplay=1`）——点时间戳即跳到对应位置并开始播放。
 - 初始定位只用 URL 上的 `start` 参数；**不要**在 iframe 首次加载时主动发 seekTo（实测会在播放器就绪前黑屏），seekTo 只在用户点时间戳时发。
 - 外壳加载完成会向 parent 发 `{type:'dsh-video:wrapper'}`，面板可据此补发 pending seek。
+- 外壳页同时由插件自己的极简本地 HTTP 服务提供（`lib/player-shell.js`：`127.0.0.1` 随机端口、无鉴权、无 API、只答 `/player`）；面板优先使用它，地址取自 `GET /status` 的 `value.playerBase`。原因：桌面端 `dsh-app://` 页面发出的 iframe 请求带 `Sec-Fetch-Site: cross-site` 且没有桌面会话 Cookie，会被 DSH webserver 的 `isTrustedApiRequest` 直接 403 / 401，所以 host 路由上的 `/dsh-video/api/player` 只适合普通浏览器（http 同源）访问。
 ## 分镜（storyboard）
 
 把视频按**镜头切点**抽帧、拼成一张带时间戳的分镜拼图，供面板「分镜」页签显示、点格子 seek。图片与元数据按视频缓存在 `~/.dsh/video-storyboards/`：
