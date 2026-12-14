@@ -30,6 +30,16 @@ window.__ModuleLoader__.load({
       catch { return '/dsh-video/api/'; }
     })();
 
+    /**
+     * 资源（图片）地址：必须和 fetch 走同一个同源基址（API_BASE）。
+     * 桌面端页面在 dsh-app://app 下，只有经应用协议转发的同源请求才带桌面会话 Cookie；
+     * 之前用 transport 的 http://127.0.0.1:<port> 绝对地址会被 Host 以 401/403 拒掉，分镜图一直加载失败。
+     */
+    function apiAssetUrl(pathAndQuery) {
+      try { return new URL(pathAndQuery, API_BASE).toString(); }
+      catch { return pathAndQuery; }
+    }
+
 
     /* ------------------------------------------------------------------ i18n */
 
@@ -870,8 +880,8 @@ window.__ModuleLoader__.load({
       if (!doc) return null;
       const seconds = Math.max(0, Math.floor(Number(start) || 0));
       const size = Number(width) === 320 ? 320 : 160;
-      const path = `/dsh-video/api/thumb?docId=${encodeURIComponent(String(doc.docId || ''))}&seconds=${seconds}&w=${size}`;
-      return `${playerHostBase()}${path}`;
+      const path = `thumb?docId=${encodeURIComponent(String(doc.docId || ''))}&seconds=${seconds}&w=${size}`;
+      return apiAssetUrl(path);
     }
 
     /** 大纲接口错误：code → 用户能看懂的中文。 */
@@ -2122,11 +2132,10 @@ window.__ModuleLoader__.load({
       const id = String((storyboard && storyboard.docId) || docId || '').trim();
       if (!id) return '';
       const version = storyboard && storyboard.generatedAt ? String(storyboard.generatedAt) : '';
-      let path = `/dsh-video/api/storyboard/image?docId=${encodeURIComponent(id)}`;
+      let path = `storyboard/image?docId=${encodeURIComponent(id)}`;
       if (sheetIndex !== undefined && sheetIndex !== null) path += `&sheet=${Math.max(0, Math.floor(Number(sheetIndex) || 0))}`;
       if (version) path += `&v=${encodeURIComponent(version)}`;
-      const transport = playerTransportBase();
-      return transport ? `${transport}${path}` : path;
+      return apiAssetUrl(path);
     }
 
     /** 分镜进度 stage → 中文文案。 */

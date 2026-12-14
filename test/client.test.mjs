@@ -1548,6 +1548,13 @@ checkIncludes('分镜格子时间戳', nodeText(tree), '0:00');
 const sbCells = allByClass(tree, 'dvv-sb-cell');
 check('分镜渲染 4 个格子', sbCells.length === 4);
 check('分镜 image 指向 host 图片接口', String((byClass(tree, 'dvv-sb-img') || {}).props?.src || '').includes('/dsh-video/api/storyboard/image?docId='));
+// 回归：桌面端 dsh-app://app 下 transport 的 http://127.0.0.1:<port> 是跨站、无 Cookie，图片必须走同源 API 基址
+sandbox.__DSH_TRANSPORT__ = { streamBaseUrl: 'http://127.0.0.1:50231/' };
+tree = await settle();
+const sbSrcWithTransport = String((byClass(tree, 'dvv-sb-img') || {}).props?.src || '');
+check('分镜图不因 transport 改成跨站地址', sbSrcWithTransport.startsWith('http://panel.test/dsh-video/api/storyboard/image?') && !sbSrcWithTransport.includes('127.0.0.1:50231'));
+delete sandbox.__DSH_TRANSPORT__;
+tree = await settle();
 check('分镜有「打开大图」', Boolean(byLinkText(tree, '打开大图')));
 click(sbCells[2]);
 tree = await settle();

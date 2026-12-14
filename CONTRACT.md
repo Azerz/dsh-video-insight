@@ -428,6 +428,7 @@ data: {"type":"error","code":"asr-needs-ytdlp","message":"…"}
   `seconds` 是该格画面的绝对秒数（它在原视频里的时间），`row/col` 从 0 开始，`sheet` 是它属于第几张拼图（0 起）。有 `describe` 时每格多一个 `description`（≤160 字）。顶层 `cols/rows` 是第一张图的尺寸（兼容旧客户端）。
 - `GET /storyboard?docId=<docId>` → `{ok:true, value:<上面的对象>|null}`；缓存缺失/损坏返回 `value:null`。
 - `GET /storyboard/image?docId=<docId>&sheet=<n>` → `image/jpeg`（`cache-control: no-store`，`sheet` 从 0 开始、默认 0）；没有缓存时 `404 {ok:false,code:'not-found'}`。客户端要用 `?v=<generatedAt>` 破缓存。
+- 客户端拼图片地址必须走与 `fetch` 相同的同源 API 基址（`new URL('dsh-video/api/', document.baseURI)`），例如 `dsh-app://app/dsh-video/api/storyboard/image?...`；**不要**用传输层的 `http://127.0.0.1:<port>` 绝对地址——桌面端那是跨站且无 Cookie，会被 401/403 拒掉。`GET /thumb` 同理。
 - `POST /storyboard/clear` body `{docId}` → `{ok:true}`（删 json + jpg）。
 - `POST /storyboard`（SSE）body `{docId?/url?, frames?:0, cols?:3, describe?:boolean, force?:boolean}`（`frames: 0/缺省` = 按预算自动）：
   - 未 force 且已有缓存、且（没要 `describe` 或缓存本来就 `described`）→ 直接 `done cached:true`；
