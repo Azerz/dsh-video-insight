@@ -526,24 +526,30 @@ GET /dsh-video/api/outline?docId=<docId>
 
 ## 后台解析任务（jobs）
 
-一次后台解析会按顺序跑完整条管线，不需要再切页签：
+一次后台解析会跑完整条管线，不需要再切页签：
 
 ```
-resolve → transcript（没字幕时本地转写/OCR/画面理解）→ summary → mindmap
-        → storyboard（抽帧 + 拼分镜，不调视觉模型）→ outline visuals（可选，视觉模型逐条描述）
+resolve → transcript（没字幕时本地转写/OCR/画面理解）
+        → 并行：summary      （runSummary → saveSummary）
+                mindmap      （runMindmap → saveMindmap → 可选 outline visuals 逐条描述）
+                storyboard   （抽帧 + 拼分镜，不调视觉模型）
 ```
 
+- 总结 / 思维导图（含可选画面描述）/ 分镜三路并行（`Promise.allSettled`），总耗时约等于最慢的一路；一路失败会 abort 另外两路。
+- 阶段名 `parallel`（stageLabel 给出当前具体步骤），进度按 `summary 20 + mindmap 14 + storyboard 16 + visuals 4` 权重折算到 42–96。
 - 并发数 `jobs.concurrency`：`0` = 不限制（默认，提交几个跑几个），正整数限制上限（最大 16）；同一 `docId` 不会重复排队。
 - 任务进度只存在内存里（host 重启后清空），分析结果本身照常写进 `~/.dsh/video-analyses`、`video-storyboards`、`video-outlines`。
 - 非致命步骤（分镜、画面描述）失败只记 `warnings`，任务仍算成功；LLM 步骤空响应/限流会自动重试 3 次。
 - 只传 `docId` 时如果解析缓存已过期，host 会回历史记录里找链接。
+
+源码结构：`lib/index.js`（路由 / 工具 / 解析编排）、`lib/pipeline.js`（上述后台管线）、`lib/settings.js`（设置与凭证）、`lib/http.js`（JSON/SSE 小工具）、`lib/transcript-attach.js`（挑最合适的转写稿）。
 
 `GET /jobs` 返回：
 
 ```json
 {"ok":true,"value":{"concurrency":0,"active":1,"running":1,
   "jobs":[{"id":"job-...","docId":"youtube:iG9CE55wbtY","url":"https://...","title":"...",
-           "status":"running","stage":"mindmap","stageLabel":"正在生成思维导图…","percent":60,
+           "status":"running","stage":"parallel","stageLabel":"正在并行生成：总结 / 导图 / 分镜…","percent":60,
            "describe":true,"error":"","warnings":[],"queuedAt":1794979516347,"startedAt":1794979516347,"finishedAt":0}]}}
 ```
 

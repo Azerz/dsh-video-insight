@@ -68,6 +68,7 @@ window.__ModuleLoader__.load({
       'player.collapsed': ['播放器已收起', 'Player collapsed'],
       'player.open': ['在 {name} 打开', 'Open on {name}'],
       'player.expand': ['展开播放器', 'Expand player'],
+      'player.position': ['当前播放位置', 'Current playback position'],
       'player.collapse': ['收起播放器', 'Collapse player'],
       'player.empty': ['当前环境无法内嵌播放器', 'Inline player is unavailable here'],
       'player.emptyNote': ['请用「在 {name} 打开」在新窗口播放。', 'Use “Open on {name}” to watch in a new window.'],
@@ -724,6 +725,25 @@ window.__ModuleLoader__.load({
       const second = Number(match[2]);
       const third = match[3] === undefined ? null : Number(match[3]);
       return third === null ? first * 60 + second : first * 3600 + second * 60 + third;
+    }
+
+    /* ---------- 播放时间小 store：只让订阅它的组件重渲染，不再每秒重渲整棵面板 ---------- */
+    const playbackTime = { seconds: null, listeners: new Set() };
+    function setPlaybackTime(seconds) {
+      const next = Number.isFinite(Number(seconds)) && Number(seconds) >= 0 ? Number(seconds) : null;
+      if (playbackTime.seconds === next) return;
+      playbackTime.seconds = next;
+      for (const listener of Array.from(playbackTime.listeners)) {
+        try { listener(next); } catch { /* ignore */ }
+      }
+    }
+    function usePlaybackSeconds() {
+      const [value, setValue] = useState(playbackTime.seconds);
+      useEffect(() => {
+        playbackTime.listeners.add(setValue);
+        return () => { playbackTime.listeners.delete(setValue); };
+      }, []);
+      return value;
     }
     /** 过万显示 x.x万、过亿显示 x.x亿。 */
     function fmtCount(value) {
@@ -1790,7 +1810,15 @@ window.__ModuleLoader__.load({
       ]);
     }
 
-    function ChaptersTab({ outline, doc, currentSeconds, view, onView, onSeek, onRetry, onGenerate, onCancel, hint, titlesBusy, onGenerateTitles, onGoMindmap }) {
+    /** 页签栏里的当前播放位置（仅 YouTube 外壳会回报时间；没有时间就不渲染）。 */
+    function TimePill() {
+      const seconds = usePlaybackSeconds();
+      if (seconds === null || seconds === undefined) return null;
+      return h('span', { className: 'dvv-time-pill', title: t('player.position') }, fmtTime(seconds));
+    }
+
+    function ChaptersTab({ outline, doc, view, onView, onSeek, onRetry, onGenerate, onCancel, hint, titlesBusy, onGenerateTitles, onGoMindmap }) {
+      const currentSeconds = usePlaybackSeconds();
       if (!doc) return h('div', { className: 'dvv-tabpane' }, h(EmptyState, { title: t('chapters.noDoc'), note: t('chapters.noDocNote') }));
       if (outline.loading) {
         return h('div', { className: 'dvv-tabpane' }, h(Skeleton, { rows: 4, note: t('chapters.loading') }));
@@ -1871,7 +1899,7 @@ window.__ModuleLoader__.load({
       const translateState = props.translate || EMPTY_TRANSLATION;
       const follow = props.follow !== false;
       const targetLang = props.targetLang || 'zh';
-      const currentSeconds = Number(props.currentSeconds);
+      const currentSeconds = Number(usePlaybackSeconds());
       const rowsRef = useRef({});
       const segments = hasTranscript(doc) ? transcriptSegments(doc) : [];
       const trMap = buildTranslationMap(translateState.data);
@@ -3586,7 +3614,6 @@ window.__ModuleLoader__.load({
       const [translateOn, setTranslateOn] = useState(false);
       const [trLang, setTrLang] = useState('');
       const [follow, setFollow] = useState(true);
-      const [currentSeconds, setCurrentSeconds] = useState(null);
       const [translation, setTranslation] = useState(EMPTY_TRANSLATION);
       const [chat, setChat] = useState([]);
       const [askInput, setAskInput] = useState('');
@@ -3659,6 +3686,7 @@ window.__ModuleLoader__.load({
       const jobsRef = useRef([]);
       const jobsActiveRef = useRef(0);
       const jobsSeen = useRef(false);
+      const jobsSigRef = useRef('');
       docRef.current = doc;
       chatRef.current = chat;
       setActiveUiLang(uiLangFor(langSetting));
@@ -4143,7 +4171,7 @@ window.__ModuleLoader__.load({
           if (!data || typeof data !== 'object' || data.type !== 'dsh-video:time') return;
           const seconds = Number(data.seconds);
           if (!Number.isFinite(seconds) || seconds < 0) return;
-          setCurrentSeconds(seconds);
+          setPlaybackTime(seconds);
         };
         try { window.addEventListener('message', onTimeMessage); }
         catch { return undefined; }
@@ -4178,7 +4206,7 @@ window.__ModuleLoader__.load({
         setSegAll(false);
         setTranslateOn(false);
         setTrLang('');
-        setCurrentSeconds(null);
+        setPlaybackTime(null);
         setTranslation(EMPTY_TRANSLATION);
         setChat([]);
         setAskInput('');
@@ -4704,12 +4732,17 @@ window.__ModuleLoader__.load({
         const prev = jobsRef.current;
         jobsRef.current = list;
         jobsActiveRef.current = Number(next.active) > 0 ? Number(next.active) : activeCount;
-        setJobs({
+        const snapshot = {
           concurrency: Number(next.concurrency) || 0,
           active: Number(next.active) || activeCount,
           running: Number(next.running) || 0,
           jobs: list,
-        });
+        };
+        const signature = JSON.stringify(snapshot);
+        if (jobsSigRef.current !== signature) {
+          jobsSigRef.current = signature;
+          setJobs(snapshot);
+        }
         setJobsError('');
         const prevByDoc = buildJobsByDoc(prev);
         const nextByDoc = buildJobsByDoc(list);
@@ -5245,7 +5278,7 @@ window.__ModuleLoader__.load({
           });
         } else if (tab === 'chapters') {
           tabBody = h(ChaptersTab, {
-            outline, doc, currentSeconds, view: outlineView, onView: setOutlineView,
+            outline, doc, view: outlineView, onView: setOutlineView,
             onSeek: seekTo,
             onRetry: () => { void loadOutline(doc); },
             onGenerate: () => { void generateVisuals(doc, Boolean(outline.data && outline.data.visuals)); },
@@ -5266,7 +5299,7 @@ window.__ModuleLoader__.load({
             onSeek: seekTo,
             onImport: importTranscript, importing,
             translate: translation, translateOn, targetLang: translateTarget,
-            follow, currentSeconds,
+            follow,
             onToggleTranslate: () => setTranslateOn((value) => !value),
             onTargetLang: (lang) => setTrLang(lang),
             onToggleFollow: () => setFollow((value) => !value),
@@ -5313,6 +5346,7 @@ window.__ModuleLoader__.load({
         setStoryboard(EMPTY_STORYBOARD);
         setSbDescribe(false);
         setOutline(EMPTY_OUTLINE);
+        setPlaybackTime(null);
         setChat([]);
         chatRef.current = [];
         setAskInput('');
@@ -5422,12 +5456,15 @@ window.__ModuleLoader__.load({
               onCancel: cancelTranscribe,
               onGoSettings: openSettings,
             }),
-            h('div', { key: 'tabs', className: 'dvv-tabbar' }, TABS.map((id) => h('button', {
-              key: id, type: 'button', className: 'dvv-tab', 'data-active': tab === id ? 'true' : undefined, onClick: () => setTab(id),
-            }, [
-              h('span', { key: 'l', className: 'dvv-tab-label' }, t('tab.' + id)),
-              h('span', { key: 'd', className: 'dvv-tab-dot', 'data-state': tabDotState(id), 'aria-hidden': 'true' }),
-            ]))),
+            h('div', { key: 'tabs', className: 'dvv-tabbar' }, [
+              ...TABS.map((id) => h('button', {
+                key: id, type: 'button', className: 'dvv-tab', 'data-active': tab === id ? 'true' : undefined, onClick: () => setTab(id),
+              }, [
+                h('span', { key: 'l', className: 'dvv-tab-label' }, t('tab.' + id)),
+                h('span', { key: 'd', className: 'dvv-tab-dot', 'data-state': tabDotState(id), 'aria-hidden': 'true' }),
+              ])),
+              h(TimePill, { key: 'clock' }),
+            ]),
             h('div', { key: 'pane', className: 'dvv-pane' }, tabBody),
           ]),
         ]);
@@ -5635,6 +5672,7 @@ a.dvv-toolbar-title:hover{color:var(--dsw-alias-brand-primary)}
 .dvv-plat-compact{font-size:10px;line-height:15px;padding:0 6px}
 .dvv-dur{font-size:11px;line-height:16px;padding:0 7px;border-radius:999px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.14));color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .dvv-meta-line{font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary);padding:2px 0 8px}
+.dvv-time-pill{margin-left:auto;flex:none;align-self:center;font-size:11px;line-height:18px;padding:0 8px;border-radius:999px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.12));color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .dvv-tabbar{flex:none;display:flex;gap:2px;padding:2px 0 6px;border-bottom:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08))}
 .dvv-tab{appearance:none;border:none;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:24px;padding:3px 14px;border-radius:999px;cursor:pointer}
 .dvv-tab:hover{background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.12));color:var(--dsw-alias-label-primary)}

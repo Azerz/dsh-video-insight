@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-plugin-4d6bfe.svg)](https://github.com/deepseek-ai)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg)](#已知限制)
-[![Version](https://img.shields.io/badge/dsh--video--insight-v0.12.5-blue.svg)](package.json)
+[![Version](https://img.shields.io/badge/dsh--video--insight-v0.13.0-blue.svg)](package.json)
 
 ![dsh-video-insight](icon.svg)
 
@@ -13,7 +13,7 @@
 
 兜底有三档：**本机 Whisper / SenseVoice 转写**（可选引擎、线程、只转前 N 秒），音频全程不出这台电脑；**纯无声/纯画面视频**（没有配音也没有字幕）还能抽帧做**画面文字识别（OCR）**，甚至直接把画面交给**视觉模型**描述场景、人物和动作（「画面理解」，会用到支持图片输入的模型），把画面内容变成带时间戳的文字稿，摘要仍用你 profile 里的模型。
 
-粘贴链接那一刻就进**后台队列**：首页历史里每条视频会显示解析进度条，「全部解析」把还没分析完的历史一次性排进队列（默认**不限制并发**，提交几个就跑几个；`jobs.concurrency` 设成正数可限制上限）。详情页只等元信息就打开，总结、章节、导图、分镜都等后台任务跑完自动回填，切走或回首页都不影响。，一条任务从头跑完 总结 → 思维导图 → 分镜 →（可选）画面描述，不用再切页签逐个点「生成」。状态只存在内存里，分析结果照常落盘。
+粘贴链接那一刻就进**后台队列**：首页历史里每条视频会显示解析进度条，「全部解析」把还没分析完的历史一次性排进队列（默认**不限制并发**，提交几个就跑几个；`jobs.concurrency` 设成正数可限制上限）。详情页只等元信息就打开，总结、章节、导图、分镜都等后台任务跑完自动回填，切走或回首页都不影响；一条任务从头跑完 **总结 / 思维导图（含可选画面描述）/ 分镜三路并行**，不用再切页签逐个点「生成」。状态只存在内存里，分析结果照常落盘。
 
 追问是 **RAG（检索增强）**：先把问题在转写稿里做 BM25 检索，只把最相关的几段（带时间戳）连同对话一起喂给模型，回答里标 `[mm:ss]`，气泡下面还有「依据」按钮，点一下直接跳回那段视频。
 
@@ -35,11 +35,9 @@
 | 章节 | 章节大纲**以思维导图的一级节点为准**（`GET /outline`；导图节点带时间点，直接作为章节起点），导图还没生成时退回模型按时间轴切的章节、视频自带章节或分 P；每行带一张 `GET /thumb` 章节缩略图，点行跳转到该章并继续播放，播放时当前章节高亮 |
 | 原文 | 字幕逐段列表（`[mm:ss] 文本`），可搜索过滤、点单条复制、一键复制全文；「双语」开关把每段翻译成中文/英文（`POST /translate`，按批送模型、结果按视频缓存），开启「跟随」后播放器播到哪、对应段落就高亮滚到视野里（时间轴同步由播放器外壳每秒回传） |
 | 思维导图 | 模型把字幕整理成 3 层树状大纲（`GET /mindmap`，带缓存），面板渲染成 **SVG 图形化横向树**（节点卡片 + 贝塞尔连线、按分支配色），点节点折叠/展开，支持全部展开/收起、缩放、重新生成；节点上带可点的时间徽标（模型按字幕定位），点一下跳到视频对应位置 |
-| 关键画面 | 关键画面总览（PPT 模式）：与章节共用同一份大纲（`GET /outline`），一屏看到每章的代表画面；点「生成画面描述」让视觉模型一次性看完这套画面并给每章写一句描述（`POST /outline/visuals`，拼图后只发一张图），描述按视频缓存，章节页签也复用；点一张跳到那个画面并继续播放 |
 | 分镜 | 按镜头切点抽帧、拼成**分镜拼图**（`POST /storyboard`，3 列；**帧数与张数按视频时长和剪辑密度自动定**：默认约每 20 秒一帧，一张最多 24 格，超过自动分成 2 张），每格左上角标时间；点任意一格跳到那个画面并继续播放。可选「附画面描述」让视觉模型逐张给每格写一句描述（悬停格子可见）。图片按视频缓存在 `~/.dsh/video-storyboards/`，切回页签秒开；低清视频和镜头切点也按视频缓存在 `~/.dsh/video-assets/`，转写、画面理解、分镜共用同一份，第二次打开页签不再重新下载 |
-| 追问 | 左栏下方对话框：基于转写稿的 RAG 多轮问答（检索相关段落后再回答），回答带 `[mm:ss]`，下方「依据」chip 可点击跳转；对话按视频缓存。空态先给固定三句，再给 **AI 根据本视频总结生成的 3 条建议追问**（虚线 chip，点一下直接问） |
-| 设置 | 填 B 站 Cookie（SESSDATA）与可选的 YouTube 登录 Cookie，保存到 `~/.dsh/video-credentials.json`（0600）；可清除 |
-| 历史 | 最近 100 条解析/分析记录（可搜索、可收藏星标），存在 `~/.dsh/video-history.json`（跨浏览器、跨重启都在），点击重新打开，可单条删除或清空 |
+
+页签之外：左栏下方常驻**追问**对话框——基于转写稿的 RAG 多轮问答（检索相关段落后再回答），回答带 `[mm:ss]`，下方「依据」chip 可点击跳转，对话按视频缓存，空态给固定三句 + AI 根据本视频生成的 3 条建议追问；顶部工具栏有**历史**（最近 100 条记录，可搜索、收藏星标，存 `~/.dsh/video-history.json`）与**设置**（B 站 / YouTube Cookie、本地转写、存储管理等，Cookie 存 `~/.dsh/video-credentials.json`，0600）。
 
 左栏的**可折叠内嵌播放器**：面板里的 iframe 指向 host 的 `/dsh-video/api/player` 外壳页——桌面客户端主界面跑在 `dsh-app://` 自定义协议下，直接嵌 YouTube 会被拒绝播放，外壳页以 http 起源加载后再嵌真正的播放器：YouTube 走官方 IFrame Player API（`seekTo` + `playVideo`，点时间戳直接跳过去并继续播放），B 站走 `player.bilibili.com`（分 P、`t` 起始秒数都支持，seek 只重载内层 iframe）。章节、原文、思维导图里的时间戳点了会 seek 到对应位置，折叠状态下会先展开再跳。折叠偏好记在 localStorage。窄窗口（<980px）自动改成单列堆叠。
 
@@ -58,7 +56,7 @@
 
 1. `x/web-interface/view` 免登录拿元信息（标题、UP 主、时长、播放/点赞/评论/收藏/弹幕、分 P、简介）；
 2. 字幕与官方 AI 总结需要登录 Cookie（`SESSDATA`）：字幕走 wbi 签名版 `x/player/wbi/v2` 的 `subtitle.subtitles[].subtitle_url`，官方总结走 `x/web-interface/view/conclusion/get`；
-3. 没 Cookie 时不伪造，只给可读的告警条：拿到不 AI 字幕 / 官方总结，但简介、分 P 标题仍可分析；
+3. 没 Cookie 时不伪造，只给可读的告警条：拿不到 AI 字幕 / 官方总结，但简介、分 P 标题仍可分析；
 4. 接口对并发敏感（同时打几下就 `-352`），插件内做了**全局串行队列** + `buvid3/buvid4` 指纹兜底。
 
 **B 站 Cookie 怎么填**：浏览器登录 bilibili.com → DevTools → Application → Cookies → 复制 `SESSDATA` 的值，粘进面板「设置」。插件会自己拼成 `SESSDATA=...` 并补 `buvid3`。只填 SESSDATA 就够。
